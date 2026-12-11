@@ -93,6 +93,7 @@ jobs:
       # Must succeed: an image that isn't tracked in DependencyTrack is not pushed. Trivy
       # reads the Go module list embedded in the binary.
       - name: SBOM to DependencyTrack
+        id: sbom
         if: github.event_name != 'pull_request'
         uses: milanoid-labs/actions/dependencytrack-sbom@ACTION_SHA # v1
         with:
@@ -116,6 +117,14 @@ jobs:
           labels: |
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
             org.opencontainers.image.revision=${{ github.sha }}
+
+      # Only now that the image is pushed: make it the latest version in DT.
+      - name: Promote in DependencyTrack
+        if: github.event_name != 'pull_request'
+        uses: milanoid-labs/actions/dependencytrack-promote@ACTION_SHA # v1
+        with:
+          project-uuid: ${{ steps.sbom.outputs.project-uuid }}
+          api-key: ${{ secrets.DEPENDENCYTRACK_API_KEY }}
 
       - name: summary
         if: github.event_name != 'pull_request'

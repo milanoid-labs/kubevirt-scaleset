@@ -95,6 +95,7 @@ jobs:
 
       # Must succeed: a disk that isn't tracked in DependencyTrack is not pushed.
       - name: SBOM to DependencyTrack
+        id: sbom
         if: github.event_name != 'pull_request'
         uses: milanoid-labs/actions/dependencytrack-sbom@ACTION_SHA # v1
         with:
@@ -136,3 +137,12 @@ jobs:
             cat vm-image/out/versions.txt
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+
+      # Only now that the image is pushed: make it the latest version in DT.
+      - name: Promote in DependencyTrack
+        if: github.event_name != 'pull_request'
+        uses: milanoid-labs/actions/dependencytrack-promote@ACTION_SHA # v1
+        with:
+          project-uuid: ${{ steps.sbom.outputs.project-uuid }}
+          api-key: ${{ secrets.DEPENDENCYTRACK_API_KEY }}
+

@@ -80,14 +80,38 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       # Target prebuilt: only copies out/scaler onto distroless, nothing compiles in dind.
-      - name: build and push image
-        id: build
+      # Built into the local daemon first: the SBOM goes to DependencyTrack before the push.
+      - name: build image
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           target: prebuilt
           platforms: linux/amd64
-          push: ${{ github.event_name != 'pull_request' }}
+          load: true
+          tags: local/kubevirt-scaleset:ci
+
+      # Must succeed: an image that isn't tracked in DependencyTrack is not pushed. Trivy
+      # reads the Go module list embedded in the binary.
+      - name: SBOM to DependencyTrack
+        if: github.event_name != 'pull_request'
+        uses: milanoid-labs/actions/dependencytrack-sbom@ACTION_SHA # v1
+        with:
+          target: local/kubevirt-scaleset:ci
+          project-name: kubevirt-scaleset
+          project-version: ${{ steps.tag.outputs.tag }}
+          parent-name: kubevirt-scaleset
+          api-key: ${{ secrets.DEPENDENCYTRACK_API_KEY }}
+
+      # Same inputs as build image, so it comes from the builder cache.
+      - name: push image
+        id: build
+        if: github.event_name != 'pull_request'
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          target: prebuilt
+          platforms: linux/amd64
+          push: true
           tags: ghcr.io/${{ github.repository }}:${{ steps.tag.outputs.tag }}
           labels: |
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}

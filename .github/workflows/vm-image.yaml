@@ -71,6 +71,40 @@ jobs:
           docker save homelab-runner-vm:ci -o vm-image/out/image.tar
           ls -lh vm-image/out/
 
+      # The containerDisk is one qcow2 file, so scanning the image finds nothing. Copy out what
+      # Trivy needs instead: the dpkg database (OS packages, incl. Docker and gh), os-release,
+      # and the actions runner (its .NET dependencies). One libguestfs boot, read-only.
+      - name: extract disk contents for the SBOM
+        run: |
+          root="$RUNNER_TEMP/vmroot"
+          mkdir -p "$root/usr/lib" "$root/var/lib" "$root/opt"
+          sudo LIBGUESTFS_BACKEND=direct LIBGUESTFS_MEMSIZE=2048 \
+            guestfish --ro -a vm-image/out/disk.qcow2 -i <<EOF
+          copy-out /usr/lib/os-release $root/usr/lib
+          copy-out /var/lib/dpkg $root/var/lib
+          copy-out /opt/actions-runner $root/opt
+          EOF
+          sudo chown -R "$(id -u):$(id -g)" "$root"
+          du -sh "$root"/*/*
+
+      # docker-hosted is ALLOW_ONCE: run number + attempt keep re-runs from colliding.
+      - name: tag
+        id: tag
+        if: github.event_name != 'pull_request'
+        run: echo "tag=$(date -u +%Y%m%d)-${GITHUB_SHA::7}-${GITHUB_RUN_NUMBER}.${GITHUB_RUN_ATTEMPT}" >> "$GITHUB_OUTPUT"
+
+      # Must succeed: a disk that isn't tracked in DependencyTrack is not pushed.
+      - name: SBOM to DependencyTrack
+        if: github.event_name != 'pull_request'
+        uses: milanoid-labs/actions/dependencytrack-sbom@ACTION_SHA # v1
+        with:
+          scan-type: rootfs
+          target: ${{ runner.temp }}/vmroot
+          project-name: homelab-runner-vm
+          project-version: ${{ steps.tag.outputs.tag }}
+          parent-name: kubevirt-scaleset
+          api-key: ${{ secrets.DEPENDENCYTRACK_API_KEY }}
+
       # crane, not docker push: dind only does HTTPS, Nexus is plain HTTP (--insecure).
       - name: install crane
         if: github.event_name != 'pull_request'
@@ -86,10 +120,10 @@ jobs:
           REGISTRY: ${{ vars.NEXUS_REGISTRY }}
           USERNAME: ${{ vars.NEXUS_PUSH_USERNAME }}
           PASSWORD: ${{ secrets.NEXUS_PUSH_PASSWORD }}
+          TAG: ${{ steps.tag.outputs.tag }}
         run: |
-          # docker-hosted is ALLOW_ONCE: run number + attempt keep re-runs from colliding.
           image="${REGISTRY}/docker-hosted/homelab-runner-vm"
-          tag="$(date -u +%Y%m%d)-${GITHUB_SHA::7}-${GITHUB_RUN_NUMBER}.${GITHUB_RUN_ATTEMPT}"
+          tag="$TAG"
           echo "$PASSWORD" | crane auth login "$REGISTRY" -u "$USERNAME" --password-stdin
           crane push --insecure vm-image/out/image.tar "${image}:${tag}"
           digest=$(crane digest --insecure "${image}:${tag}")

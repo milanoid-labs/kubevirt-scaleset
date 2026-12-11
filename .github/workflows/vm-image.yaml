@@ -50,6 +50,7 @@ jobs:
       # Runs in the runner container (3Gi), not dind (1Gi): the helper VM alone takes 2Gi.
       # linux-image-virtual: the kernel libguestfs boots. isc-dhcp-client: the DHCP client
       # libguestfs' helper VM is built with (apt would pick dhcpcd-base, which it ignores).
+      # guestfish: copies the package databases out of the finished disk for the SBOM.
       - name: install build tools
         run: |
           sudo apt-get update

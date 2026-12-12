@@ -73,19 +73,23 @@ jobs:
           ls -lh vm-image/out/
 
       # The containerDisk is one qcow2 file, so scanning the image finds nothing. Copy out what
-      # Trivy needs instead: the dpkg database (OS packages, incl. Docker and gh), os-release,
-      # and the actions runner (its .NET dependencies). One libguestfs boot, read-only.
+      # Trivy needs instead: the dpkg database (OS packages, incl. Docker and gh), the OS
+      # release files, and the actions runner (its .NET dependencies). One libguestfs boot,
+      # read-only. Trivy before 0.77 recognises Ubuntu only by etc/lsb-release: without it,
+      # it reports OS "none" and the dpkg packages get no purl, so DT can't match them.
       - name: extract disk contents for the SBOM
         run: |
           root="$RUNNER_TEMP/vmroot"
-          mkdir -p "$root/usr/lib" "$root/var/lib" "$root/opt"
+          mkdir -p "$root/etc" "$root/usr/lib" "$root/var/lib" "$root/opt"
           sudo LIBGUESTFS_BACKEND=direct LIBGUESTFS_MEMSIZE=2048 \
             guestfish --ro -a vm-image/out/disk.qcow2 -i <<EOF
+          copy-out /etc/lsb-release $root/etc
           copy-out /usr/lib/os-release $root/usr/lib
           copy-out /var/lib/dpkg $root/var/lib
           copy-out /opt/actions-runner $root/opt
           EOF
           sudo chown -R "$(id -u):$(id -g)" "$root"
+          grep -q '^DISTRIB_ID=Ubuntu' "$root/etc/lsb-release"
           du -sh "$root"/*/*
 
       # docker-hosted is ALLOW_ONCE: run number + attempt keep re-runs from colliding.

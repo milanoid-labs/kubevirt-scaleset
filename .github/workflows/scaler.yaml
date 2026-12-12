@@ -127,7 +127,7 @@ jobs:
       # reads the Go module list embedded in the binary.
       - name: SBOM to DependencyTrack
         if: github.event_name != 'pull_request'
-        uses: milanoid-labs/actions/dependencytrack-sbom@1b104e7a1abed4be857bafa72e5f525ace93cb18 # v1.0.0
+        uses: milanoid-labs/actions/dependencytrack-sbom@v1
         with:
           target: local/kubevirt-scaleset:ci
           project-name: kubevirt-scaleset

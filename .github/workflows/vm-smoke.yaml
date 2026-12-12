@@ -1,15 +1,19 @@
 name: VM smoke
+run-name: VM smoke on ${{ inputs.runs-on }}
 
 # Checks that a runner VM is a usable CI machine. Manual only: pick the runner label.
 # - homelab-runners-vm-test: the hand-made VM from test/vm/, booted from any image you put in
-#   vmi.yaml. Use it to test a new image before it's deployed.
+#   vmi.yaml. Use it to test a new image before it's deployed. Nothing starts it for you:
+#   without it the job sits queued (up to 24h) until such a runner comes online.
 # - homelab-runners-vm: the scaler's scale set, i.e. the image deployed in homelab-cluster
 #   (VM_IMAGE in kubevirt-runners/deployment.yaml), not the latest build.
 on:
   workflow_dispatch:
     inputs:
       runs-on:
-        description: Runner label
+        description: >-
+          Runner label. homelab-runners-vm-test needs the test VM booted first (test/vm/README.md),
+          otherwise the job stays queued. homelab-runners-vm tests the deployed image, not the latest build.
         default: homelab-runners-vm-test
         type: choice
         options: [homelab-runners-vm-test, homelab-runners-vm]

@@ -5,7 +5,7 @@
 #                                    .github/workflows/scaler.yaml compiles outside Docker)
 
 # The build stage runs on the build machine's own platform and cross-compiles (no emulation).
-FROM --platform=$BUILDPLATFORM golang:1.27.5@sha256:136941523eae697a27517a6ecc060bdb3638096779dc6159a0760eb4f784a0cd AS build
+FROM --platform=$BUILDPLATFORM golang:1.27.5@sha256:69a66737734b5ce5a8fd0d5f4a6f2cfa052d4c5771d9617947b0603680551deb AS build
 WORKDIR /src
 # Modules first: this layer stays cached while only the code changes.
 COPY go.mod go.sum ./

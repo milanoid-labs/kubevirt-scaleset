@@ -7,6 +7,12 @@ Run from the repo root with an admin kubeconfig, right before booting (an unused
 is a registered, offline runner). `IMAGE` is the reference from the vm-image run summary.
 
 ```sh
+test/vm/up.sh 192.168.1.204:8081/docker-hosted/homelab-runner-vm:<tag>@sha256:<digest>
+```
+
+It does the following, by hand:
+
+```sh
 IMAGE=192.168.1.204:8081/docker-hosted/homelab-runner-vm:<tag>@sha256:<digest>
 JIT_CONFIG=$(gh api -X POST orgs/milanoid-labs/actions/runners/generate-jitconfig \
   -f name=vm-test-1 -F runner_group_id=1 -f 'labels[]=homelab-runners-vm-test' -f work_folder=_work \

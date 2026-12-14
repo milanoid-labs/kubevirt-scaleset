@@ -46,6 +46,10 @@ qemu-img resize "$WORK/build.qcow2" "$DISK_SIZE"
 #    upgrade, so a new kernel ABI is held back until Renovate bumps UBUNTU_RELEASE); after the
 #    growpart, it needs the space. dirmngr: sonarqube-scan-action verifies its scanner with GPG.
 #    .env: environment for every job; ImageOS is what setup-* actions use to pick builds.
+#    The purge drops cloud-image packages a CI runner on a virtio disk doesn't use, which
+#    carried most of DependencyTrack's findings: snapd (all criticals), open-iscsi (iSCSI
+#    root disks), apport (crash reporting) and ntfs-3g. No autoremove: whatever they pulled
+#    in stays, so nothing else a job might rely on disappears.
 $G virt-customize -a "$WORK/build.qcow2" --network --smp 2 \
   --run-command 'growpart /dev/sda 1 && resize2fs /dev/sda1' \
   --update \
@@ -78,13 +82,17 @@ $G virt-customize -a "$WORK/build.qcow2" --network --smp 2 \
     dpkg-query -W -f '\${Package} \${Version}\n' docker-ce docker-ce-cli containerd.io docker-buildx-plugin \
       docker-compose-plugin git jq unzip zip dirmngr gnupg qemu-guest-agent;
     } > /etc/homelab-runner-vm/versions.txt" \
+  --run-command 'DEBIAN_FRONTEND=noninteractive apt-get purge -y snapd apport open-iscsi ntfs-3g &&
+    rm -rf /snap /var/snap /var/lib/snapd /var/cache/snapd /root/snap' \
   --run-command 'apt-get clean && rm -rf /var/lib/apt/lists/*' \
   --run-command 'cloud-init clean --logs' \
   --truncate /etc/machine-id \
-  --run-command 'test "$(findmnt -no SOURCE /)" = /dev/sda1 && test -f /etc/machine-id && test ! -s /etc/machine-id'
+  --run-command 'test "$(findmnt -no SOURCE /)" = /dev/sda1 && test -f /etc/machine-id && test ! -s /etc/machine-id &&
+    ! dpkg-query -W -f "\${db:Status-Abbrev}\${Package}\n" snapd apport open-iscsi ntfs-3g 2>/dev/null | grep "^ii"'
 # cloud-init clean --machine-id would delete the file here (no systemd running in the build),
 # and without it networkd's DHCP client fails. Empty is systemd's "first boot, make an ID".
-# The last command fails the build unless root is still partition 1 and that file is empty.
+# The last command fails the build unless root is still partition 1 and that file is empty,
+# and if any of the purged packages is installed again.
 
 $G virt-cat -a "$WORK/build.qcow2" /etc/homelab-runner-vm/versions.txt | tee "$OUT/versions.txt"
 

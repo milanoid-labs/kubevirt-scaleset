@@ -108,9 +108,7 @@ func (s *Scaler) removeRunner(ctx context.Context, obj client.Object) error {
 }
 
 // reapOrphanSecrets settles Secrets that never got their VMI as owner (the scaler stopped
-// or failed between the steps of createRunner). If the VMI exists, it adopts the Secret: a
-// VM still booting may need it. Otherwise it unregisters the runner, then deletes the
-// Secret; if that fails, the Secret stays as the record and the next pass retries.
+// or failed between the steps of createRunner).
 func (s *Scaler) reapOrphanSecrets(ctx context.Context) {
 	var secrets corev1.SecretList
 	if err := s.Kube.List(ctx, &secrets, s.owned()...); err != nil {
@@ -122,34 +120,41 @@ func (s *Scaler) reapOrphanSecrets(ctx context.Context) {
 		if len(sec.OwnerReferences) > 0 || time.Since(sec.CreationTimestamp.Time) < orphanSecretAge {
 			continue
 		}
-		log := s.Log.With("name", sec.Name)
-
-		var vmi kubevirtv1.VirtualMachineInstance
-		err := s.Kube.Get(ctx, client.ObjectKey{Namespace: sec.Namespace, Name: vm.VMName(sec.Name)}, &vmi)
-		switch {
-		case err == nil:
-			patch := client.MergeFrom(sec.DeepCopy())
-			if err := controllerutil.SetOwnerReference(&vmi, sec, s.Kube.Scheme()); err != nil {
-				log.Error("reaper: owner reference", "error", err)
-			} else if err := s.Kube.Patch(ctx, sec, patch); err != nil {
-				log.Error("reaper: adopting secret", "error", err)
-			} else {
-				log.Info("adopted secret by its VM")
-			}
-			continue
-		case !apierrors.IsNotFound(err):
-			log.Error("reaper: looking up the secret's VM", "error", err)
-			continue
-		}
-
-		if err := s.removeRunner(ctx, sec); err != nil {
-			log.Error("reaper: removing runner registration", "error", err)
-			continue
-		}
-		if err := s.Kube.Delete(ctx, sec); client.IgnoreNotFound(err) != nil {
-			log.Error("reaper: deleting orphan secret", "error", err)
-			continue
-		}
-		log.Info("deleted orphan secret")
+		s.reapOrphanSecret(ctx, sec)
 	}
+}
+
+// reapOrphanSecret settles one Secret. If its VMI exists, it adopts the Secret: a VM still
+// booting may need it. Otherwise it unregisters the runner, then deletes the Secret; if that
+// fails, the Secret stays as the record and the next pass retries.
+func (s *Scaler) reapOrphanSecret(ctx context.Context, sec *corev1.Secret) {
+	log := s.Log.With("name", sec.Name)
+
+	var vmi kubevirtv1.VirtualMachineInstance
+	err := s.Kube.Get(ctx, client.ObjectKey{Namespace: sec.Namespace, Name: vm.VMName(sec.Name)}, &vmi)
+	switch {
+	case err == nil:
+		patch := client.MergeFrom(sec.DeepCopy())
+		if err := controllerutil.SetOwnerReference(&vmi, sec, s.Kube.Scheme()); err != nil {
+			log.Error("reaper: owner reference", "error", err)
+		} else if err := s.Kube.Patch(ctx, sec, patch); err != nil {
+			log.Error("reaper: adopting secret", "error", err)
+		} else {
+			log.Info("adopted secret by its VM")
+		}
+		return
+	case !apierrors.IsNotFound(err):
+		log.Error("reaper: looking up the secret's VM", "error", err)
+		return
+	}
+
+	if err := s.removeRunner(ctx, sec); err != nil {
+		log.Error("reaper: removing runner registration", "error", err)
+		return
+	}
+	if err := s.Kube.Delete(ctx, sec); client.IgnoreNotFound(err) != nil {
+		log.Error("reaper: deleting orphan secret", "error", err)
+		return
+	}
+	log.Info("deleted orphan secret")
 }

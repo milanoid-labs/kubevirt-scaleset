@@ -22,13 +22,21 @@ func setRequired(t *testing.T) {
 
 func TestDefaultsAreValid(t *testing.T) {
 	setRequired(t)
-	if _, err := FromEnv(); err != nil {
+	c, err := FromEnv()
+	if err != nil {
 		t.Fatal(err)
+	}
+	if c.AppClientID != "1" || c.AppInstallationID != 2 || c.AppPrivateKey != "pem" {
+		t.Errorf("GitHub App settings = %q, %d, %q, want 1, 2, pem", c.AppClientID, c.AppInstallationID, c.AppPrivateKey)
 	}
 }
 
 func TestRejectsBadValues(t *testing.T) {
 	for _, tc := range []struct{ key, value, want string }{
+		{"GITHUB_APP_CLIENT_ID", "", "GITHUB_APP_CLIENT_ID is required"},
+		{"GITHUB_APP_INSTALLATION_ID", "abc", "GITHUB_APP_INSTALLATION_ID"},
+		{"GITHUB_APP_PRIVATE_KEY_FILE", "", "GITHUB_APP_PRIVATE_KEY_FILE is required"},
+		{"GITHUB_APP_PRIVATE_KEY_FILE", "does-not-exist.pem", "GITHUB_APP_PRIVATE_KEY_FILE"},
 		{"SCALE_SET_NAME", "MyRunners", "SCALE_SET_NAME"},
 		{"SCALE_SET_NAME", "runners_vm", "SCALE_SET_NAME"},
 		{"SCALE_SET_NAME", strings.Repeat("a", 55), "SCALE_SET_NAME"},

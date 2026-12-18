@@ -46,33 +46,16 @@ type Config struct {
 
 // FromEnv reads the configuration and reports every problem at once.
 func FromEnv() (Config, error) {
-	var errs []error
-
 	c := Config{
 		GitHubConfigURL: env("GITHUB_CONFIG_URL", "https://github.com/milanoid-labs"),
 		ScaleSetName:    env("SCALE_SET_NAME", "homelab-runners-vm"),
 		RunnerGroup:     env("RUNNER_GROUP", "default"),
 		Namespace:       env("NAMESPACE", "kubevirt-runners"),
 		VMImage:         os.Getenv("VM_IMAGE"),
-		AppClientID:     os.Getenv("GITHUB_APP_CLIENT_ID"),
 		MetricsAddr:     env("METRICS_ADDR", ":8080"),
 	}
-	if c.AppClientID == "" {
-		errs = append(errs, errors.New("GITHUB_APP_CLIENT_ID is required"))
-	}
-
+	errs := c.readGitHubApp()
 	var err error
-	if c.AppInstallationID, err = strconv.ParseInt(os.Getenv("GITHUB_APP_INSTALLATION_ID"), 10, 64); err != nil {
-		errs = append(errs, fmt.Errorf("GITHUB_APP_INSTALLATION_ID: %w", err))
-	}
-
-	if path := os.Getenv("GITHUB_APP_PRIVATE_KEY_FILE"); path == "" {
-		errs = append(errs, errors.New("GITHUB_APP_PRIVATE_KEY_FILE is required"))
-	} else if key, err := os.ReadFile(path); err != nil {
-		errs = append(errs, fmt.Errorf("GITHUB_APP_PRIVATE_KEY_FILE: %w", err))
-	} else {
-		c.AppPrivateKey = string(key)
-	}
 
 	if c.MinRunners, err = intEnv("MIN_RUNNERS", 0); err != nil {
 		errs = append(errs, err)
@@ -108,6 +91,31 @@ func FromEnv() (Config, error) {
 	}
 
 	return c, errors.Join(errs...)
+}
+
+// readGitHubApp fills in the GitHub App credentials and returns every problem with them.
+func (c *Config) readGitHubApp() []error {
+	var errs []error
+
+	c.AppClientID = os.Getenv("GITHUB_APP_CLIENT_ID")
+	if c.AppClientID == "" {
+		errs = append(errs, errors.New("GITHUB_APP_CLIENT_ID is required"))
+	}
+
+	var err error
+	if c.AppInstallationID, err = strconv.ParseInt(os.Getenv("GITHUB_APP_INSTALLATION_ID"), 10, 64); err != nil {
+		errs = append(errs, fmt.Errorf("GITHUB_APP_INSTALLATION_ID: %w", err))
+	}
+
+	if path := os.Getenv("GITHUB_APP_PRIVATE_KEY_FILE"); path == "" {
+		errs = append(errs, errors.New("GITHUB_APP_PRIVATE_KEY_FILE is required"))
+	} else if key, err := os.ReadFile(path); err != nil {
+		errs = append(errs, fmt.Errorf("GITHUB_APP_PRIVATE_KEY_FILE: %w", err))
+	} else {
+		c.AppPrivateKey = string(key)
+	}
+
+	return errs
 }
 
 func env(key, def string) string {

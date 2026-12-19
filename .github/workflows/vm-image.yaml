@@ -101,7 +101,7 @@ jobs:
       # Must succeed: a disk that isn't tracked in DependencyTrack is not pushed.
       - name: SBOM to DependencyTrack
         if: github.event_name != 'pull_request'
-        uses: milanoid-labs/actions/dependencytrack-sbom@v1
+        uses: milanoid-labs/actions/dependencytrack-sbom@dependencytrack-sbom-v1
         with:
           scan-type: rootfs
           target: ${{ runner.temp }}/vmroot
